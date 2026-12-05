@@ -1,36 +1,9 @@
-// Shopify store handle (the part before .myshopify.com). Override with the SHOPIFY_SHOP env var.
-const SHOP        = process.env.SHOPIFY_SHOP || 'fk2cer-ad';
-const API_VERSION = '2024-01';
+import { adminFetch } from './_shopify.js';
 
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin',  '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-}
-
-async function adminFetch(query, variables = {}) {
-  const r = await fetch(
-    `https://${SHOP}.myshopify.com/admin/api/${API_VERSION}/graphql.json`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': process.env.SHOPIFY_ADMIN_TOKEN
-      },
-      body: JSON.stringify({ query, variables })
-    }
-  );
-  const text = await r.text();
-  try { return JSON.parse(text); }
-  catch (e) { return { errors: 'Shopify returned HTTP ' + r.status + ': ' + text.slice(0, 200) }; }
-}
-
-// Shopify returns errors as an array of objects OR a plain string (e.g. invalid token)
-function errMsg(errors) {
-  if (!errors) return '';
-  if (typeof errors === 'string') return errors;
-  if (Array.isArray(errors)) return errors.map(e => (e && e.message) || String(e)).join('; ');
-  return errors.message || JSON.stringify(errors);
 }
 
 // ── POST — save a new waitlist entry ─────────────────────────────────────────
@@ -76,7 +49,7 @@ async function handlePost(req, res) {
   const data = await adminFetch(mutation, variables);
 
   if (data.errors || (data.data?.metaobjectCreate?.userErrors?.length > 0)) {
-    const err = errMsg(data.errors) || data.data?.metaobjectCreate?.userErrors?.[0]?.message || 'Unknown error';
+    const err = data.errors?.[0]?.message || data.data?.metaobjectCreate?.userErrors?.[0]?.message;
     console.error('[Waitlist] Save error:', err);
     return res.status(500).json({ ok: false, error: err });
   }
@@ -105,7 +78,7 @@ async function handleGet(req, res) {
   const data = await adminFetch(query);
 
   if (data.errors) {
-    return res.status(500).json({ ok: false, error: errMsg(data.errors) });
+    return res.status(500).json({ ok: false, error: data.errors[0].message });
   }
 
   const entries = (data.data?.metaobjects?.edges || []).map(edge => {
