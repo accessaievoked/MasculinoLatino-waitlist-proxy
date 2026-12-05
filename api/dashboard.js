@@ -1,4 +1,4 @@
-import { adminFetch } from './_shopify.js';
+import { fetchEntries } from './_sheet.js';
 
 export default async function handler(req, res) {
   // Allow embedding in Shopify Admin
@@ -8,27 +8,16 @@ export default async function handler(req, res) {
   res.setHeader('X-Frame-Options', 'ALLOWALL');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
 
+  // PIN protection: open /api/dashboard?pin=YOUR_PIN
+  if (!process.env.DASHBOARD_PIN || req.query.pin !== process.env.DASHBOARD_PIN) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(401).send('Unauthorized');
+  }
+
   // Fetch all waitlist entries
   let entries = [];
   try {
-    const query = `{
-      metaobjects(type: "waitlist_entry", first: 250) {
-        edges {
-          node {
-            id
-            fields { key value }
-          }
-        }
-      }
-    }`;
-    const data = await adminFetch(query);
-    const edges = data?.data?.metaobjects?.edges || [];
-    entries = edges.map(edge => {
-      const obj = { _id: edge.node.id };
-      edge.node.fields.forEach(f => { obj[f.key] = f.value; });
-      return obj;
-    });
-    entries.sort((a, b) => new Date(b.submitted_at || 0) - new Date(a.submitted_at || 0));
+    entries = await fetchEntries();
   } catch (err) {
     console.error('[Dashboard]', err);
   }
