@@ -6,6 +6,13 @@ function setCors(res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
+function errText(e) {
+  if (!e) return '';
+  if (typeof e === 'string') return e;
+  if (Array.isArray(e)) return e.map(x => (x && x.message) || String(x)).join('; ');
+  return e.message || JSON.stringify(e);
+}
+
 // ── POST — save a new waitlist entry ─────────────────────────────────────────
 async function handlePost(req, res) {
   let body = '';
@@ -49,7 +56,7 @@ async function handlePost(req, res) {
   const data = await adminFetch(mutation, variables);
 
   if (data.errors || (data.data?.metaobjectCreate?.userErrors?.length > 0)) {
-    const err = data.errors?.[0]?.message || data.data?.metaobjectCreate?.userErrors?.[0]?.message;
+    const err = errText(data.errors) || data.data?.metaobjectCreate?.userErrors?.[0]?.message;
     console.error('[Waitlist] Save error:', err);
     return res.status(500).json({ ok: false, error: err });
   }
@@ -78,7 +85,7 @@ async function handleGet(req, res) {
   const data = await adminFetch(query);
 
   if (data.errors) {
-    return res.status(500).json({ ok: false, error: data.errors[0].message });
+    return res.status(500).json({ ok: false, error: errText(data.errors) });
   }
 
   const entries = (data.data?.metaobjects?.edges || []).map(edge => {
