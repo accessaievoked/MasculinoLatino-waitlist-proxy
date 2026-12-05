@@ -60,7 +60,7 @@ async function handlePost(req, res) {
 // ── GET — fetch all waitlist entries ─────────────────────────────────────────
 async function handleGet(req, res) {
   const pin = req.query.pin;
-  if (pin !== process.env.DASHBOARD_PIN) {
+  if (!process.env.DASHBOARD_PIN || pin !== process.env.DASHBOARD_PIN) {
     return res.status(401).json({ ok: false, error: 'Unauthorized' });
   }
 
