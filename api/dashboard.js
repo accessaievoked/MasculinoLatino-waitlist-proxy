@@ -1,28 +1,6 @@
-const SHOP        = process.env.SHOPIFY_SHOP || 'fk2cer-ad';
-const API_VERSION = '2024-01';
-
-async function adminFetch(query) {
-  const r = await fetch(
-    `https://${SHOP}.myshopify.com/admin/api/${API_VERSION}/graphql.json`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': process.env.SHOPIFY_ADMIN_TOKEN
-      },
-      body: JSON.stringify({ query })
-    }
-  );
-  return r.json();
-}
+import { adminFetch } from './_shopify.js';
 
 export default async function handler(req, res) {
-  // PIN protection: open /api/dashboard?pin=YOUR_PIN
-  const pin = (req.query && req.query.pin) || '';
-  if (!process.env.DASHBOARD_PIN || pin !== process.env.DASHBOARD_PIN) {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(401).send('<!DOCTYPE html><meta charset="utf-8"><body style="font-family:sans-serif;padding:40px">Unauthorized. Open this page as /api/dashboard?pin=YOUR_PIN</body>');
-  }
   // Allow embedding in Shopify Admin
   res.setHeader('Content-Security-Policy',
     "frame-ancestors https://masculinolatino.com https://admin.shopify.com;"
@@ -44,7 +22,6 @@ export default async function handler(req, res) {
       }
     }`;
     const data = await adminFetch(query);
-    if (data && data.errors) console.error('[Dashboard] Shopify error:', JSON.stringify(data.errors));
     const edges = data?.data?.metaobjects?.edges || [];
     entries = edges.map(edge => {
       const obj = { _id: edge.node.id };
@@ -347,16 +324,14 @@ export default async function handler(req, res) {
       return '<tr>'
         + '<td>' + (i+1) + '</td>'
         + '<td>' + dt + '</td>'
-        + '<td>' + h(e.name) + '</td>'
-        + '<td><a href="mailto:' + h(e.email) + '">' + h(e.email) + '</a></td>'
-        + '<td><a href="https://wa.me/' + h(waNum) + '" target="_blank">+' + h(waNum) + '</a></td>'
-        + '<td>' + h(e.product_title) + '</td>'
-        + '<td><span class="badge">' + h(e.variant_title) + '</span></td>'
+        + '<td>' + (e.name||'') + '</td>'
+        + '<td><a href="mailto:' + (e.email||'') + '">' + (e.email||'') + '</a></td>'
+        + '<td><a href="https://wa.me/' + waNum + '" target="_blank">+' + waNum + '</a></td>'
+        + '<td>' + (e.product_title||'') + '</td>'
+        + '<td><span class="badge">' + (e.variant_title||'') + '</span></td>'
         + '</tr>';
     }).join('');
   }
-
-  function h(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
   function exportCSV() {
     var variant = document.getElementById('filter-variant').value;
@@ -371,7 +346,7 @@ export default async function handler(req, res) {
       var dt = e.submitted_at ? new Date(e.submitted_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}) : '';
       lines.push([i+1,q(dt),q(e.name),q(e.email),q(e.whatsapp),q(e.product_title),q(e.variant_title)].join(','));
     });
-    var blob = new Blob([lines.join('\n')], {type:'text/csv'});
+    var blob = new Blob([lines.join('\\n')], {type:'text/csv'});
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'hov-waitlist-' + new Date().toISOString().slice(0,10) + '.csv';
