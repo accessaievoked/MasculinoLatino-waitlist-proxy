@@ -2,7 +2,7 @@
 // Uses the client credentials grant (Dev Dashboard app) to get a short-lived
 // (24h) access token and refreshes it automatically. No static shpat_ token needed.
 
-const SHOP        = process.env.SHOPIFY_SHOP || '38ea29';   // the xxxx in xxxx.myshopify.com
+const SHOP        = process.env.SHOPIFY_SHOP || 'fk2cer-ad';   // the xxxx in xxxx.myshopify.com
 const API_VERSION = process.env.SHOPIFY_API_VERSION || '2025-10';
 
 let cached = { token: null, expiresAt: 0 };
