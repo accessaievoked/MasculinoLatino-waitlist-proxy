@@ -1,4 +1,4 @@
-import { adminFetch } from './_shopify.js';
+import { saveEntry, fetchEntries } from './_sheet.js';
 
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin',  '*');
@@ -6,113 +6,43 @@ function setCors(res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 }
 
-function errText(e) {
-  if (!e) return '';
-  if (typeof e === 'string') return e;
-  if (Array.isArray(e)) return e.map(x => (x && x.message) || String(x)).join('; ');
-  return e.message || JSON.stringify(e);
-}
-
-// ── POST — save a new waitlist entry ─────────────────────────────────────────
+// ── POST — save a new waitlist entry ──────────────────────────────────────────
 async function handlePost(req, res) {
-  let body = '';
-  if (typeof req.body === 'object') {
-    body = req.body;
-  } else {
-    body = JSON.parse(req.body || '{}');
-  }
-
+  const body = typeof req.body === 'object' && req.body ? req.body : JSON.parse(req.body || '{}');
   const { name, email, whatsapp, variant_id, variant_title, product_id, product_title } = body;
 
   if (!name || !email || !whatsapp || !variant_title) {
     return res.status(400).json({ ok: false, error: 'Missing required fields' });
   }
 
-  const mutation = `
-    mutation CreateWaitlistEntry($fields: [MetaobjectFieldInput!]!) {
-      metaobjectCreate(metaobject: {
-        type: "waitlist_entry",
-        fields: $fields
-      }) {
-        metaobject { id handle }
-        userErrors { field message }
-      }
-    }
-  `;
-
-  const variables = {
-    fields: [
-      { key: 'name',          value: name },
-      { key: 'email',         value: email },
-      { key: 'whatsapp',      value: whatsapp },
-      { key: 'variant_id',    value: String(variant_id || '') },
-      { key: 'variant_title', value: variant_title },
-      { key: 'product_id',    value: String(product_id || '') },
-      { key: 'product_title', value: product_title || '' },
-      { key: 'submitted_at',  value: new Date().toISOString() }
-    ]
-  };
-
-  const data = await adminFetch(mutation, variables);
-
-  if (data.errors || (data.data?.metaobjectCreate?.userErrors?.length > 0)) {
-    const err = errText(data.errors) || data.data?.metaobjectCreate?.userErrors?.[0]?.message;
-    console.error('[Waitlist] Save error:', err);
-    return res.status(500).json({ ok: false, error: err });
-  }
-
-  return res.status(200).json({ ok: true, id: data.data.metaobjectCreate.metaobject.id });
+  await saveEntry({
+    name, email, whatsapp,
+    variant_id: String(variant_id || ''),
+    variant_title,
+    product_id: String(product_id || ''),
+    product_title: product_title || '',
+    submitted_at: new Date().toISOString()
+  });
+  return res.status(200).json({ ok: true });
 }
 
-// ── GET — fetch all waitlist entries ─────────────────────────────────────────
+// ── GET — list entries (PIN protected) ────────────────────────────────────────
 async function handleGet(req, res) {
-  const pin = req.query.pin;
-  if (!process.env.DASHBOARD_PIN || pin !== process.env.DASHBOARD_PIN) {
+  if (!process.env.DASHBOARD_PIN || req.query.pin !== process.env.DASHBOARD_PIN) {
     return res.status(401).json({ ok: false, error: 'Unauthorized' });
   }
-
-  const query = `{
-    metaobjects(type: "waitlist_entry", first: 250) {
-      edges {
-        node {
-          id
-          fields { key value }
-        }
-      }
-    }
-  }`;
-
-  const data = await adminFetch(query);
-
-  if (data.errors) {
-    return res.status(500).json({ ok: false, error: errText(data.errors) });
-  }
-
-  const entries = (data.data?.metaobjects?.edges || []).map(edge => {
-    const obj = { _id: edge.node.id };
-    edge.node.fields.forEach(f => { obj[f.key] = f.value; });
-    return obj;
-  });
-
-  entries.sort((a, b) => new Date(b.submitted_at || 0) - new Date(a.submitted_at || 0));
-
-  return res.status(200).json({ ok: true, entries });
+  return res.status(200).json({ ok: true, entries: await fetchEntries() });
 }
 
-// ── Main handler ──────────────────────────────────────────────────────────────
 export default async function handler(req, res) {
   setCors(res);
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
+  if (req.method === 'OPTIONS') return res.status(200).end();
   try {
     if (req.method === 'POST') return await handlePost(req, res);
     if (req.method === 'GET')  return await handleGet(req, res);
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   } catch (err) {
-    console.error('[Waitlist] Unhandled error:', err);
-    return res.status(500).json({ ok: false, error: 'Internal server error', detail: String(err && err.message || err) });
+    console.error('[Waitlist] Error:', err);
+    return res.status(500).json({ ok: false, error: 'Could not save right now. Please try again.', detail: String(err && err.message || err) });
   }
 }
