@@ -8,6 +8,9 @@ const API_VERSION = process.env.SHOPIFY_API_VERSION || '2025-10';
 let cached = { token: null, expiresAt: 0 };
 
 async function getToken() {
+  // A static token (SHOPIFY_ADMIN_TOKEN) takes priority when set
+  if (process.env.SHOPIFY_ADMIN_TOKEN) return process.env.SHOPIFY_ADMIN_TOKEN;
+
   // Reuse the token while it is still valid (refresh 5 minutes early)
   if (cached.token && Date.now() < cached.expiresAt - 5 * 60 * 1000) return cached.token;
 
